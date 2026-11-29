@@ -22,13 +22,19 @@ async function walk(dir) {
 
 // Distinctive lines only: markdown stripped, at least 24 characters.
 const needles = [];
-for (const file of (await walk(PRIVATE)).filter((f) => f.endsWith(".md"))) {
+// Codex pages every character starts with (state "open") are not secret: the app's Kit may quote them in the clear.
+// Locked Codex pages are checked like letters: their text may leave this machine only sealed.
+const codexIndex = existsSync(join(PRIVATE, "_codex", "index.json")) ? JSON.parse(await readFile(join(PRIVATE, "_codex", "index.json"), "utf8")) : [];
+const openPages = new Set(codexIndex.filter((e) => e.state === "open").map((e) => join(PRIVATE, "_codex", "pages", `${e.id}.md`)));
+for (const file of (await walk(PRIVATE)).filter((f) => f.endsWith(".md") && !openPages.has(f))) {
   for (const raw of (await readFile(file, "utf8")).split(/\r?\n/)) {
     const line = raw.replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim();
     if (line.length >= 24) needles.push({ file, line, n: needles.filter((x) => x.file === file).length + 1 });
   }
 }
 const codes = existsSync(join(PRIVATE, "codes.json")) ? Object.values(JSON.parse(await readFile(join(PRIVATE, "codes.json"), "utf8"))) : [];
+// Discovery codes (private/codex-config.json) must never appear in published files either.
+if (existsSync(join(PRIVATE, "codex-config.json"))) codes.push(...Object.keys(JSON.parse(await readFile(join(PRIVATE, "codex-config.json"), "utf8")).codes ?? {}));
 
 const published = execFileSync("git", ["ls-files", "-co", "--exclude-standard"], { cwd: ROOT, encoding: "utf8" })
   .split("\n").filter(Boolean).map((f) => join(ROOT, f));

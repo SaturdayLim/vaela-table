@@ -5,16 +5,23 @@
 //   private/<slug>/sheet.md      the finished sheet (optional)
 //   private/<slug>/letters/*.md  one file per letter, sorted by name (001-, 002-, ...)
 //   private/codes.json           { "<slug>": "K7QF4M" }  (a code is generated if missing)
+//   private/<slug>/codex.json    { "pages": [{ "id": "cdx-tacenda", "by": "npc:old-rider", "at": "..." }] }  (table.py codex)
+//   private/_codex/              the Codex export (python tools/export_codex.py): index.json + pages/<id>.md
+//   private/codex-config.json    { "campaign": "arc-b-golgotha", "codes": { "<CODE>": { "page": "<id>", "label": "..." } } }
+//
+// Player Knowledge Rule (vault/00 Meta/Player Knowledge Rule.md): every inbox carries the open Codex pages for the
+// campaign plus the pages that player has unlocked. A discovery code seals one page into sealed/codex/<id>.json,
+// which opens only with that code.
 //
 //   node scripts/seal.mjs --new-code seur,danny   replaces those players' codes (their old code stops working)
 //
 // An inbox is resealed only when its content or code changes, so unchanged inboxes make no git diff.
-import { readFile, writeFile, readdir, mkdir } from "node:fs/promises";
+import { readFile, writeFile, readdir, mkdir, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createHash, randomInt } from "node:crypto";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sealInbox } from "../src/lib/crypto.js";
+import { sealInbox, sealCodexPage, codexId } from "../src/lib/crypto.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PRIVATE = join(ROOT, "private");
@@ -77,6 +84,15 @@ async function readJson(path, fallback) {
 }
 
 const codes = await readJson(join(PRIVATE, "codes.json"), {});
+const CODEX = join(PRIVATE, "_codex");
+const codexIndex = await readJson(join(CODEX, "index.json"), []);
+const codexConf = await readJson(join(PRIVATE, "codex-config.json"), {});
+const pageById = new Map(codexIndex.map((e) => [e.id, e]));
+const inCampaign = (e) => e.campaigns.includes("all") || (codexConf.campaign && e.campaigns.includes(codexConf.campaign));
+async function codexItem(e, by) {
+  const body = await readFile(join(CODEX, "pages", `${e.id}.md`), "utf8");
+  return { id: `codex:${e.id}`, kind: "codex", title: e.title, chapter: e.chapter, by, body: body.replace(/^# .*\r?\n+/, "") };
+}
 const hashes = await readJson(join(PRIVATE, "hashes.json"), {});
 await mkdir(SEALED, { recursive: true });
 
@@ -115,6 +131,17 @@ for (const slug of slugs) {
     items.push({ id: file.replace(/\.md$/, ""), kind: "letter", ...splitPost(await readFile(join(letterDir, file), "utf8"), file) });
   }
 
+  // Codex: the campaign's open pages, then this player's unlocks in the order they were found.
+  const unlocked = (await readJson(join(dir, "codex.json"), { pages: [] })).pages ?? [];
+  const have = new Set();
+  for (const e of codexIndex.filter((e) => e.state === "open" && inCampaign(e))) { items.push(await codexItem(e, "start")); have.add(e.id); }
+  for (const u of unlocked) {
+    const e = pageById.get(u.id);
+    if (!e) { console.warn(`${slug}: codex page ${u.id} is not in the export (run python tools/export_codex.py)`); continue; }
+    if (have.has(e.id)) continue;
+    items.push(await codexItem(e, u.by ?? "dm")); have.add(e.id);
+  }
+
   const hash = createHash("sha256").update(JSON.stringify({ name, code: codes[slug], items })).digest("hex");
   const out = join(SEALED, `${slug}.json`);
   if (hashes[slug] === hash && existsSync(out)) {
@@ -125,6 +152,26 @@ for (const slug of slugs) {
   await writeFile(out, JSON.stringify(sealed, null, 2) + "\n");
   hashes[slug] = hash;
   console.log(`${slug}: sealed ${items.length} item(s), ${sealed.letters} letter(s)`);
+}
+
+// Discovery codes: one sealed page per code, named by the code's slow hash. Files for retired codes are removed.
+const CODEX_SEALED = join(SEALED, "codex");
+const want = new Map();
+for (const [code, c] of Object.entries(codexConf.codes ?? {})) {
+  const e = pageById.get(c.page);
+  if (!e) { console.warn(`codex code for ${c.page}: page is not in the export`); continue; }
+  want.set(await codexId(code), { code, e });
+}
+if (want.size) await mkdir(CODEX_SEALED, { recursive: true });
+const present = existsSync(CODEX_SEALED) ? (await readdir(CODEX_SEALED)).filter((f) => f.endsWith(".json")) : [];
+for (const f of present) if (!want.has(f.replace(/\.json$/, ""))) { await rm(join(CODEX_SEALED, f)); console.log("codex code retired: one sealed page removed"); }
+for (const [id, { code, e }] of want) {
+  const item = await codexItem(e, "code");
+  const h = createHash("sha256").update(JSON.stringify({ code, item })).digest("hex");
+  if (hashes[`codex:${id}`] === h && existsSync(join(CODEX_SEALED, `${id}.json`))) continue;
+  await writeFile(join(CODEX_SEALED, `${id}.json`), JSON.stringify(await sealCodexPage(code, item), null, 2) + "\n");
+  hashes[`codex:${id}`] = h;
+  console.log(`codex code sealed: ${e.title}`);
 }
 
 await writeFile(join(PRIVATE, "codes.json"), JSON.stringify(codes, null, 2) + "\n");

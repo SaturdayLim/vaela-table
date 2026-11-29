@@ -34,3 +34,18 @@ describe("ability modifier (D15)", () => {
     expect(modifier("x")).toBe("");
   });
 });
+
+describe("discovery codes", () => {
+  it("derive a stable file id and open the sealed page", async () => {
+    const { codexId, sealCodexPage, openCodexPage } = await import("./crypto.js");
+    const a = await codexId("ab-12 cd", 1000);
+    expect(a).toMatch(/^[0-9a-f]{16}$/);
+    expect(await codexId("AB12CD", 1000)).toBe(a);
+    expect(await codexId("AB12CE", 1000)).not.toBe(a);
+    const page = { id: "cdx-test", kind: "codex", title: "Test", body: "A hidden line.", chapter: "Places" };
+    const sealed = await sealCodexPage("AB12CD", page, 1000);
+    expect(JSON.stringify(sealed)).not.toContain("hidden line");
+    expect(await openCodexPage(sealed, "ab12cd")).toEqual(page);
+    await expect(openCodexPage(sealed, "AB12CE")).rejects.toBeInstanceOf(WrongCode);
+  });
+});

@@ -101,3 +101,27 @@ export async function openInbox(sealed, code) {
   }
   return JSON.parse(await open(key, sealed.payload));
 }
+
+// ---- discovery codes (Player Knowledge Rule): a code printed on a found item opens one Codex page ----
+// The page is sealed with the code itself (same recipe as an inbox). Its file name is derived from the code by a
+// slow PBKDF2 with a fixed salt, so the public file list gives no shortcut to guessing codes.
+export const CODEX_ID_SALT = "vaela-table:codex-id:v1";
+export const CODEX_ID_ITERATIONS = 200000;
+
+/** File id for a discovery code: 16 hex characters. */
+export async function codexId(code, iterations = CODEX_ID_ITERATIONS) {
+  const base = await crypto.subtle.importKey("raw", enc.encode(normaliseCode(code)), "PBKDF2", false, ["deriveBits"]);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: enc.encode(CODEX_ID_SALT), iterations, hash: "SHA-256" }, base, 64));
+  return [...bits].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Seal one Codex page with its discovery code. `page` = { id, kind: "codex", title, body, chapter }. */
+export async function sealCodexPage(code, page, iterations = ITERATIONS) {
+  return sealInbox({ slug: "codex", name: "", code, items: [page], iterations });
+}
+
+/** Open a code-sealed Codex page. Throws WrongCode when the code is wrong. */
+export async function openCodexPage(sealed, code) {
+  return (await openInbox(sealed, code)).items[0];
+}

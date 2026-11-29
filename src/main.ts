@@ -14,6 +14,7 @@ import { initGrow, fit } from "./grow";
 import { initNav, onRoute, currentRoute, setAbsent, openingBook, launchId } from "./nav";
 import { enhance, profileHtml, type Profile } from "./enhance";
 import { rollBox, missingRoll, flagMissing, type RollCheck, type RollState } from "./rollbox";
+import { initCodex, renderCodex, markCodexSeen, type CodexPage } from "./codex";
 
 type Post = { id: string; title: string; file: string };
 type InboxMeta = { slug: string; name: string; letters: number; newest: string | null; salt?: string; file: string };
@@ -29,7 +30,7 @@ type Index = { rev: string; built: string; story: Post[]; inboxes: InboxMeta[]; 
 type Action = { v: 1; kind: "action"; turn: number; who: string; text: string; at: number; checks?: Record<string, number>; forMe?: string[] };
 /** A roll the DM called (`table.py check`). No DC or modifier ever reaches the app. */
 type Check = RollCheck & { who: string };
-type Item = { id: string; kind: "sheet" | "letter" | "rolls" | "pack" | "asides" | "profile"; title: string; body: string };
+type Item = { id: string; kind: "sheet" | "letter" | "rolls" | "pack" | "asides" | "profile" | "codex"; title: string; body: string; chapter?: string; by?: string };
 /** The DM's new turn on the relay (`table.py send`). `text` is missing when the post is over 4 KB. */
 type LivePost = { kind: "post"; turn: number; id: string; title: string; text?: string };
 
@@ -936,6 +937,10 @@ function renderOpen(newCount: number) {
   fillSub("rolls", $("open-rolls-body"), rolls ? md(stripH1(rolls.body)) : null);
   const asideLog = item("asides");
   fillSub("asides", $("open-asides-body"), asideLog ? md(stripH1(asideLog.body)) : null);
+  // The Codex: only the pages this character knows (src/codex.ts, Player Knowledge Rule).
+  const pages = opened.items.filter((i) => i.kind === "codex") as CodexPage[];
+  const shown = renderCodex({ slug: opened.meta.slug, relayUrl, md, esc: escapeHtml, fetchFresh }, pages);
+  setAbsent("inbox", "codex", shown === 0);
   // Sheet links point at ../sheet.md in the source; inside the app the sheet is its own subpage.
   list.querySelectorAll<HTMLAnchorElement>('a[href$="sheet.md"]').forEach((a) => { a.href = "#inbox/sheet"; });
 }
@@ -995,6 +1000,7 @@ function updateDots() {
 onRoute((r) => {
   if (r.view === "table") markPostSeen();
   if (r.view === "inbox") enterInbox();
+  if (r.view === "inbox" && r.sub === "codex") markCodexSeen();
   updateDots();
 });
 initSheet();
@@ -1015,6 +1021,7 @@ initTextSize();
   });
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); }); // tap outside closes
 }
+initCodex();
 initGrow(); // every free-text box shows its whole text (src/grow.ts)
 initDice();
 initNav();

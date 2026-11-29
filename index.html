@@ -187,6 +187,21 @@
     <div class="sub sat-stack" data-sub="letters" data-icon="i-inbox" data-label="Letters">
       <div class="sat-stack" id="open-letters" style="--sat-gap: var(--sat-space-3)"></div>
     </div>
+    <div class="sub sat-stack" data-sub="codex" data-icon="i-book" data-label="Codex" data-absent hidden>
+      <div class="sat-glass-2 sat-card sat-stack codex-head">
+        <p class="sat-muted" id="codex-count"></p>
+        <p class="sat-small">Only what your character knows is here. New pages arrive as you meet people, find things and travel.</p>
+        <form class="codex-code" id="codex-code-form" autocomplete="off" novalidate>
+          <label class="sat-small" for="codex-code">Found a code on a page or an object? Type it here.</label>
+          <div class="codex-code-row">
+            <input class="sat-input" id="codex-code" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text">
+            <button type="submit" class="sat-btn" id="codex-code-go">Open</button>
+          </div>
+          <span class="sat-small" id="codex-code-msg" role="status"></span>
+        </form>
+      </div>
+      <div class="sat-stack" id="codex-list" style="--sat-gap: var(--sat-space-4)"></div>
+    </div>
     <div class="sub sat-glass-2 sat-card profile" data-sub="profile" data-icon="i-person" data-label="Profile" data-absent hidden id="open-profile"></div>
     <div class="sub sat-glass-2 sat-card prose" data-sub="pack" data-icon="i-pack" data-label="Pack" data-absent hidden id="open-pack-body"></div>
     <div class="sub sat-glass-2 sat-card prose sheet-doc" data-sub="sheet" data-icon="i-sheet" data-label="Sheet" data-absent hidden id="open-sheet-body"></div>

@@ -5,6 +5,12 @@
 export type Release = { v: string; date: string; changes: string[] };
 
 export const RELEASES: Release[] = [
+  { v: "00.03.00", date: "29 Nov 2026", changes: [
+    "New Codex tab in your inbox: the pages of the world your character knows, grouped by chapter.",
+    "You start with common knowledge and what your background would teach you. New pages arrive as you meet people, visit places and find things.",
+    "Found a code on a handout or an object? Type it into the Codex tab to open that page.",
+    "Links inside the Codex work only for pages you know; the rest show as plain words.",
+  ] },
   { v: "00.02.03", date: "29 Nov 2026", changes: [
     "Answers keep their place when a player changes theirs: whoever answered first stays first, as the DM reads them.",
   ] },

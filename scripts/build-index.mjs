@@ -41,6 +41,11 @@ for (const file of await list(join(ROOT, "sealed"), ".json")) {
   hash.update(file).update(text);
 }
 
+// Discovery-code pages (Player Knowledge Rule): sealed/codex/<id>.json, each opens only with its own code.
+const codexFiles = await list(join(ROOT, "sealed", "codex"), ".json");
+if (codexFiles.length) await mkdir(join(OUT, "sealed", "codex"), { recursive: true });
+for (const file of codexFiles) await copyFile(join(ROOT, "sealed", "codex", file), join(OUT, "sealed", "codex", file));
+
 // relay.json names the free ntfy.sh topic that carries players' actions to the DM (plans/table-live.md).
 const relayFile = join(ROOT, "relay.json");
 const relay = existsSync(relayFile) ? JSON.parse(await readFile(relayFile, "utf8")) : null;
