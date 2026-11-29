@@ -5,6 +5,9 @@
 export type Release = { v: string; date: string; changes: string[] };
 
 export const RELEASES: Release[] = [
+  { v: "00.02.03", date: "29 Nov 2026", changes: [
+    "Answers keep their place when a player changes theirs: whoever answered first stays first, as the DM reads them.",
+  ] },
   { v: "00.02.02", date: "29 Nov 2026", changes: [
     "New logo: the quill V, gold on navy, on the app icon, the browser tab and the header.",
   ] },

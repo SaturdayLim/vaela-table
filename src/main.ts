@@ -204,12 +204,21 @@ async function renderFeed() {
   void pollActions();
 }
 
+/** When each player FIRST answered a turn. Answers keep that place when replaced, as in the DM's reading order. */
+function firstSent(turn: number) {
+  const m = new Map<string, number>();
+  for (const a of relayMsgs.values())
+    if (a?.kind === "action" && a.turn === turn && typeof a.who === "string") m.set(a.who, Math.min(m.get(a.who) ?? Infinity, a.at));
+  return m;
+}
+const byFirst = (turn: number) => { const f = firstSent(turn); return (a: Action, b: Action) => (f.get(a.who) ?? a.at) - (f.get(b.who) ?? b.at); };
+
 /** What each player answered on one turn (newest answer per player), from the relay. ntfy keeps 12 hours. */
 function answersHtml(turn: number) {
   const last = new Map<string, Action>();
   for (const a of relayMsgs.values()) if (a?.kind === "action" && a.turn === turn && typeof a.who === "string") last.set(a.who, a);
   if (!last.size) return "";
-  const items = [...last.values()].sort((a, b) => a.at - b.at)
+  const items = [...last.values()].sort(byFirst(turn))
     .map((a) => `<li><strong>${escapeHtml(firstName(a.who))}:</strong> ${escapeHtml(a.text || "(sent a roll)")}</li>`).join("");
   return `<h2 class="rolls-head">Answers</h2><ul class="answers">${items}</ul>`;
 }
@@ -440,7 +449,7 @@ function renderMove() {
   }
 
   // Shared answers, first first. Everyone sees them; the first one moves the story.
-  const sent = [...actions.values()].sort((a, b) => a.at - b.at);
+  const sent = [...actions.values()].sort(byFirst(turn));
   const list = $("move-answers");
   list.hidden = sent.length === 0;
   list.innerHTML = "";
