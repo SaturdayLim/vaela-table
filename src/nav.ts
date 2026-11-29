@@ -1,5 +1,5 @@
 // Sections, subpages and the chapter turn (table/DESIGN.md, "Pages").
-// A section ([data-view]) holds subpages ([data-sub] with data-label). Its notebook tabs at the top are built here.
+// A section ([data-view]) holds subpages ([data-sub] with data-label). Its icon tabs (under the page title) are built here.
 // Hash routes: #section or #section/sub. Old links (#world, #rules, #session, #start, #commission) still work.
 // A move forward turns the page like a book chapter; a move back turns it the other way.
 
@@ -47,7 +47,7 @@ function order(r: Route) {
   return SECTIONS.indexOf(r.view) * 100 + Math.max(0, subs.indexOf(r.sub));
 }
 
-/** Build (or refresh) the notebook tabs of one section. Absent subpages get no tab. */
+/** Build (or refresh) the icon tabs of one section. Absent subpages get no tab. */
 export function buildTabs(view: string) {
   const sec = document.querySelector<HTMLElement>(`[data-view="${view}"]`);
   const bar = sec?.querySelector<HTMLElement>(".subtabs");
@@ -109,7 +109,8 @@ export function go(r: Route) {
   const same = prev && prev.view === r.view && prev.sub === r.sub;
   route = r;
   if (r.sub) store.set(SUB_KEY(r.view), r.sub);
-  const done = () => { apply(r); listeners.forEach((fn) => fn(r, prev)); };
+  // Quick taps: a move whose page change runs late shows the newest route, never an older one.
+  const done = () => { const now = route!; apply(now); listeners.forEach((fn) => fn(now, prev)); };
   if (!prev || same || reduced()) return done();
   const fwd = order(r) >= order(prev);
   const kind = prev.view === r.view ? "turn" : "slide";
@@ -185,13 +186,30 @@ export const launchId = (() => {
 })();
 
 // ---------- the opening book: a closed book with the V opens into the Table, on every launch ----------
+// A launch is a fresh load (not a reload). A phone often keeps a closed app asleep instead of closing it, so
+// coming back after AWAY minutes or more counts as opening it again (UAT in-1, in-3).
+const AWAY = 10 * 60 * 1000;
 export function openingBook() {
   const el = document.getElementById("splash");
   if (!el) return;
-  if (!isLaunch || reduced()) { el.remove(); return; }
-  el.hidden = false;
-  const end = () => { el.classList.add("is-done"); window.setTimeout(() => el.remove(), 420); };
-  const t = window.setTimeout(end, 2900);
-  el.addEventListener("click", () => { window.clearTimeout(t); end(); }, { once: true });
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("is-open")));
+  let timer = 0;
+  const end = () => {
+    window.clearTimeout(timer);
+    el.classList.add("is-done");
+    window.setTimeout(() => { el.hidden = true; el.classList.remove("is-open", "is-done"); }, 420);
+  };
+  const play = () => {
+    if (reduced()) { el.hidden = true; return; }
+    el.classList.remove("is-open", "is-done");
+    el.hidden = false;
+    timer = window.setTimeout(end, 2900);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("is-open")));
+  };
+  el.addEventListener("click", end);
+  if (isLaunch) play(); else el.hidden = true;
+  let hiddenAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt >= AWAY) play();
+  });
 }

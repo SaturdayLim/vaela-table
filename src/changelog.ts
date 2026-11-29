@@ -5,6 +5,12 @@
 export type Release = { v: string; date: string; changes: string[] };
 
 export const RELEASES: Release[] = [
+  { v: "00.02.01", date: "29 Nov 2026", changes: [
+    "Every writing box shows all its text at once, also text filled in for you (your sheet, your last answer).",
+    "The opening book plays again when you come back to the app after ten minutes away.",
+    "Quick taps between pages always land on the last page you tapped.",
+    "The dice label puts the d20 first.",
+  ] },
   { v: "00.02.00", date: "28 Nov 2026", changes: [
     "Practice turn: leaving it is one tap, and it never sticks after a reload, so a live turn always reaches you.",
     "Inbox: the code is six boxes, entered inside your player card. Tap outside to close the card.",

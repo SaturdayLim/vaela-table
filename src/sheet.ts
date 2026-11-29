@@ -3,6 +3,7 @@
 // A new character belongs to the player who drafted it; the DM gives it its own inbox code after its Session 0.
 // Nothing leaves the device except by Copy or Download (Markdown), which the player sends to the DM.
 import { modifier } from "./lib/rules";
+import { fit } from "./grow";
 import type { Profile } from "./enhance";
 import { randomGolgotha } from "./premade";
 
@@ -106,17 +107,7 @@ export function initSheet(): void {
 
   const draft = () => saved.drafts.find((x) => `new:${x.id}` === current);
 
-  /** Free text shows in full at a glance: a textarea grows to fit what is written (never below its rows). */
-  function grow(t: HTMLTextAreaElement) {
-    t.style.height = "";
-    if (!t.offsetParent) return; // on a hidden subpage: sized when it is shown
-    t.style.height = "auto";
-    t.style.height = t.scrollHeight + 2 + "px";
-  }
-  form.addEventListener("input", (e) => { if (e.target instanceof HTMLTextAreaElement) grow(e.target); });
-  const growAll = () => requestAnimationFrame(() => form.querySelectorAll<HTMLTextAreaElement>("textarea[data-label]").forEach(grow));
-  window.addEventListener("hashchange", growAll);
-  window.addEventListener("resize", growAll);
+  // Free text shows in full at a glance: src/grow.ts sizes every textarea, also when a hidden tab opens.
 
   function values(): Values {
     const v: Values = {};
@@ -140,7 +131,7 @@ export function initSheet(): void {
         }
       }
     });
-    form!.querySelectorAll<HTMLTextAreaElement>("textarea[data-label]").forEach(grow);
+    form!.querySelectorAll<HTMLTextAreaElement>("textarea[data-label]").forEach(fit);
     dirty = false;
     fallback.hidden = true;
     refresh();

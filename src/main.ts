@@ -10,6 +10,7 @@ import { initTextSize } from "./prefs";
 import { initTheme } from "./theme";
 import { RELEASES } from "./changelog";
 import { initDice } from "./dice";
+import { initGrow, fit } from "./grow";
 import { initNav, onRoute, currentRoute, setAbsent, openingBook, launchId } from "./nav";
 import { enhance, profileHtml, type Profile } from "./enhance";
 import { rollBox, missingRoll, flagMissing, type RollCheck, type RollState } from "./rollbox";
@@ -458,7 +459,7 @@ function renderMove() {
   const text = $<HTMLTextAreaElement>("move-text");
   const mine = actions.get(who.slug);
   if (draftTurn !== turn) { // a new turn starts with an empty box, or with what this player already sent
-    text.value = mine?.text ?? ""; text.style.height = "";
+    text.value = mine?.text ?? ""; fit(text);
     publicRolls = { faces: new Map(Object.entries(mine?.checks ?? {})), forMe: new Set(mine?.forMe ?? []) };
     checksKey = "";
     $("move-status").textContent = "";
@@ -650,7 +651,7 @@ $("chat-form").addEventListener("submit", async (e) => {
     const sealed = await sealNote(code, text);
     const res = await fetch(url, { method: "POST", body: JSON.stringify({ v: 1, kind: "aside", who: who.slug, from: "player", at: Date.now(), ...sealed }) });
     if (!res.ok) throw new Error(String(res.status));
-    box.value = ""; box.style.height = "";
+    box.value = ""; fit(box);
     done.forEach((c) => { privateRolls.faces.delete(c.id); privateRolls.forMe.delete(c.id); });
     status.textContent = "Sent privately. The DM answers here.";
     void pollActions();
@@ -1005,12 +1006,7 @@ initTextSize();
   });
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); }); // tap outside closes
 }
-// Your move and Private chat grow with what is typed, so a long answer reads at a glance (up to 60% of the screen).
-for (const id of ["move-text", "chat-text"]) {
-  const t = $<HTMLTextAreaElement>(id);
-  const grow = () => { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 2, innerHeight * 0.6) + "px"; };
-  t.addEventListener("input", grow);
-}
+initGrow(); // every free-text box shows its whole text (src/grow.ts)
 initDice();
 initNav();
 enhance(document.querySelector<HTMLElement>('[data-sub="rules"]')!);

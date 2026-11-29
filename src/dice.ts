@@ -48,7 +48,8 @@ const poolCount = () => [...pool.values()].reduce((s, n) => s + n, 0);
 const advOn = () => pool.get(20) === 1;
 
 function poolText() {
-  return SIDES.filter((s) => pool.get(s)).map((s) => `${pool.get(s)! > 1 ? pool.get(s) : ""}d${s}`).join(" + ");
+  // The d20 leads ("d20 + 2d6"): it is the roll the label is about.
+  return [20, ...SIDES.filter((s) => s !== 20)].filter((s) => pool.get(s)).map((s) => `${pool.get(s)! > 1 ? pool.get(s) : ""}d${s}`).join(" + ");
 }
 
 // ---------- the tray: where dice rest and land ----------
