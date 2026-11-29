@@ -1,5 +1,5 @@
 // Render the Table's brand files from the source art in ../design/brand/ (Mike's logo suite, 2026-11-27).
-// The emblem (gilded V) gives the app icons (wide crop, with wings) and the favicon and header mark (tight crop).
+// The emblem (gilded V) stays on the opening book. App icons, favicon and header mark come from the quill V logo.
 // The wordmark banner is cropped for the opening book. Run: node scripts/make-icons.mjs
 import sharp from "sharp";
 import { fileURLToPath } from "node:url";
@@ -8,11 +8,16 @@ const emblem = at("../../design/brand/vaela-emblem-source.webp");
 const wordmark = at("../../design/brand/vaela-wordmark-source.webp");
 const wide = { left: 344, top: 24, width: 720, height: 720 };
 const tight = { left: 414, top: 80, width: 580, height: 580 };
-for (const [size, name] of [[192, "icon-192.png"], [512, "icon-512.png"], [180, "apple-touch-icon.png"]]) {
-  await sharp(emblem).extract(wide).resize(size, size).png({ palette: true, quality: 90, compressionLevel: 9 }).toFile(at(`../public/${name}`));
-}
-await sharp(emblem).extract(tight).resize(48, 48).png().toFile(at("../public/favicon.png"));
-await sharp(emblem).extract(tight).resize(96, 96).webp({ quality: 85 }).toFile(at("../public/brand/vaela-mark.webp"));
+// App logo (Mike's pick, 2026-11-29): the quill V, gold on navy, made in Canva. Source: design/brand/vaela-table-logo-200.png
+// (biggest size supplied). Icons whose corners the OS masks (apple-touch, maskable) are flattened onto the navy.
+const logo = at("../public/brand/vaela-table-logo-200.png");
+const { data: px } = await sharp(logo).extract({ left: 100, top: 8, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
+const navy = { r: px[0], g: px[1], b: px[2] };
+await sharp(logo).flatten({ background: navy }).resize(180, 180).png().toFile(at("../public/apple-touch-icon.png"));
+await sharp(logo).resize(192, 192).png().toFile(at("../public/icon-192.png"));
+await sharp(logo).flatten({ background: navy }).resize(512, 512, { kernel: "lanczos3" }).png().toFile(at("../public/icon-512.png"));
+await sharp(logo).resize(48, 48).png().toFile(at("../public/favicon.png"));
+await sharp(logo).resize(96, 96).webp({ quality: 90 }).toFile(at("../public/brand/vaela-mark.webp"));
 await sharp(emblem).extract(wide).resize(480, 480).webp({ quality: 82 }).toFile(at("../public/brand/vaela-emblem.webp"));
 await sharp(wordmark).extract({ left: 200, top: 70, width: 1010, height: 600 }).resize(808).webp({ quality: 82 }).toFile(at("../public/brand/vaela-wordmark.webp"));
 console.log("brand files written");

@@ -5,6 +5,9 @@
 export type Release = { v: string; date: string; changes: string[] };
 
 export const RELEASES: Release[] = [
+  { v: "00.02.02", date: "29 Nov 2026", changes: [
+    "New logo: the quill V, gold on navy, on the app icon, the browser tab and the header.",
+  ] },
   { v: "00.02.01", date: "29 Nov 2026", changes: [
     "Every writing box shows all its text at once, also text filled in for you (your sheet, your last answer).",
     "The opening book plays again when you come back to the app after ten minutes away.",

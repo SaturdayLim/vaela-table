@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["favicon.png", "apple-touch-icon.png", "brand/*.webp"],
+      includeAssets: ["favicon.ico", "favicon.png", "apple-touch-icon.png", "brand/*.webp"],
       manifest: {
         name: "Vaela Table",
         short_name: "Vaela Table",
