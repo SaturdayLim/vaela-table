@@ -15,6 +15,7 @@ import { initNav, onRoute, currentRoute, setAbsent, openingBook, launchId } from
 import { enhance, profileHtml, type Profile } from "./enhance";
 import { rollBox, missingRoll, flagMissing, type RollCheck, type RollState } from "./rollbox";
 import { initCodex, renderCodex, markCodexSeen, type CodexPage } from "./codex";
+import { initHost, onLive, enterHost, drawSoon as hostDraw, hostWhoChanged, onLineOpen } from "./host";
 
 type Post = { id: string; title: string; file: string };
 type InboxMeta = { slug: string; name: string; letters: number; newest: string | null; salt?: string; file: string };
@@ -236,6 +237,8 @@ function answersHtml(turn: number) {
 const RETRY_MS = 30_000;
 const relayMsgs = new Map<string, any>(); // ntfy message id -> payload, oldest first
 let stream: EventSource | null = null;
+/** For the Host screen: is the live line up? */
+let liveState: "open" | "connecting" | "closed" | "none" = "none";
 let streamUrl = "";
 let retryTimer = 0;
 let relayTimer = 0;
@@ -345,17 +348,23 @@ function connectRelay() {
   streamUrl = url;
   const es = new EventSource(`${url}/sse?since=all`);
   stream = es;
+  liveState = "connecting";
+  hostDraw();
+  es.onopen = () => { liveState = "open"; hostDraw(); onLineOpen(); };
   es.onmessage = (e) => {
     try {
       const msg = JSON.parse(e.data);
       if (msg.event !== "message" || relayMsgs.has(msg.id)) return; // a reconnect replays everything: skip repeats
-      relayMsgs.set(msg.id, JSON.parse(msg.message));
+      const payload = JSON.parse(msg.message);
+      if (onLive(payload)) return; // presence and roll calls (src/host.ts) are live only, never stored
+      relayMsgs.set(msg.id, payload);
       window.clearTimeout(relayTimer);
       relayTimer = window.setTimeout(() => void pollActions(), 100); // one redraw per burst (the replay on connect)
     } catch { /* not ours */ }
   };
   es.onerror = () => {
     // A dropped line reconnects by itself; a refused one stays closed, so try again later.
+    if (stream === es) { liveState = es.readyState === EventSource.CLOSED ? "closed" : "connecting"; hostDraw(); }
     if (es.readyState === EventSource.CLOSED && stream === es) {
       stream = null;
       window.clearTimeout(retryTimer);
@@ -409,6 +418,7 @@ async function pollActions() {
     }
   } finally {
     relayBusy = false;
+    hostDraw();
   }
   if (relayAgain) { relayAgain = false; await pollActions(); }
 }
@@ -858,6 +868,7 @@ async function unlock(meta: InboxMeta, code: string, remember: boolean, silent: 
     welcome(meta);
     updateDots();
     renderMove();
+    hostWhoChanged();
     void pollActions();
   } catch (e) {
     if (silent) { store.del(codeKey(meta.slug)); showInboxPanel("pick"); return; }
@@ -977,6 +988,7 @@ function lockInbox(forget = true) {
   updateDots();
   renderMove();
   renderChat();
+  hostWhoChanged();
 }
 $("lock").addEventListener("click", () => lockInbox(true));
 $("switch").addEventListener("click", () => lockInbox(false));
@@ -1001,6 +1013,7 @@ onRoute((r) => {
   if (r.view === "table") markPostSeen();
   if (r.view === "inbox") enterInbox();
   if (r.view === "inbox" && r.sub === "codex") markCodexSeen();
+  if (r.view === "host") enterHost();
   updateDots();
 });
 initSheet();
@@ -1022,6 +1035,18 @@ initTextSize();
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); }); // tap outside closes
 }
 initCodex();
+initHost({
+  relayUrl,
+  players: () => (index?.inboxes ?? []).map((m) => ({ slug: m.slug, name: m.name })),
+  me: () => me()?.slug ?? null,
+  turn: () => (index?.story[0] ? { n: currentTurn(), title: index.story[0].title } : null),
+  answers: () => [...actions.values()].sort(byFirst(currentTurn())).map((a) => ({ who: a.who, text: a.text, at: a.at })),
+  close: () => closeRequest(),
+  closed: () => sessionClosed,
+  live: () => (relayUrl() ? liveState : "none"),
+  version: RELEASES[0].v,
+  esc: escapeHtml,
+});
 initGrow(); // every free-text box shows its whole text (src/grow.ts)
 initDice();
 initNav();

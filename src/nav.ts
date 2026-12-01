@@ -3,7 +3,7 @@
 // Hash routes: #section or #section/sub. Old links (#world, #rules, #session, #start, #commission) still work.
 // A move forward turns the page like a book chapter; a move back turns it the other way.
 
-export const SECTIONS = ["table", "inbox", "dice", "kit", "sheet"];
+export const SECTIONS = ["table", "inbox", "dice", "kit", "sheet", "host"];
 const ALIAS: Record<string, string> = { start: "kit/start", world: "kit/world", rules: "kit/rules", session: "kit/session", commission: "kit/session" };
 const SUB_KEY = (v: string) => `vaela-table-sub:${v}`;
 

@@ -117,6 +117,16 @@ Two boxes, side by side on wide screens: **Your move** (answers everyone sees) a
 
 A turn may open with a **scene picture** under its title: full card width, `--sat-radius-md`, at most 420 px tall (cropped to fit, `object-fit: cover`), alt text from `table.py scene --alt`. A live post can arrive before its picture is deployed: the picture hides, a muted line says it arrives with the site update, and the app tries again every 30 s (6 tries).
 
+## Host screen
+
+| Rule | Detail |
+|---|---|
+| Where | `#host` only. Not in the tab bar or top bar: players never stumble on it. |
+| What it shows | Per player: here now (and on how many screens, phone or not), or away since a time; answered this turn or not; where they stand on an end-session request. Then this turn's answers in reading order, and a join QR code, Copy link and Share. |
+| What it never shows | Inboxes, private chat, codes. It opens nothing sealed. |
+| Presence | Every open app sends `here` on the relay about every 45 s while on screen, `bye` when hidden or closed, with ntfy `cache=no`: live only, never in the 12-hour replay, so `table.py` and late joiners never see it. Away after 100 s with no word. Opening the Host screen sends a roll call; every app answers within 3 s. |
+| Posting | The Host screen watches; turns, checks and replies are still posted with `tools/table.py`. |
+
 ## Motion bands (from Felt)
 
 | Band | Duration | Examples |

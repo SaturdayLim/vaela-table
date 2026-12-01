@@ -5,6 +5,11 @@
 export type Release = { v: string; date: string; changes: string[] };
 
 export const RELEASES: Release[] = [
+  { v: "00.04.00", date: "1 Dec 2026", changes: [
+    "New Host screen for the DM: who has the app open right now, who answered this turn, and any request to end the session.",
+    "Invite players from the Host screen with a QR code, Copy link or Share.",
+    "Your app quietly tells the table you are here while it is open, so the DM knows who is at the table. Nothing you write is shared by this.",
+  ] },
   { v: "00.03.00", date: "29 Nov 2026", changes: [
     "New Codex tab in your inbox: the pages of the world your character knows, grouped by chapter.",
     "You start with common knowledge and what your background would teach you. New pages arrive as you meet people, visit places and find things.",

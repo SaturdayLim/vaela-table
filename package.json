@@ -1,7 +1,7 @@
 {
   "name": "vaela-table",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "node scripts/build-index.mjs && vite --host",
@@ -13,7 +13,8 @@
     "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
-    "marked": "14.1.4"
+    "marked": "14.1.4",
+    "qrcode-generator": "1.4.4"
   },
   "devDependencies": {
     "sharp": "0.33.5",

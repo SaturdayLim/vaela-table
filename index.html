@@ -626,6 +626,49 @@
   </form>
 </section>
 
+<!-- ================= HOST (the DM's view: who is here, who answered; reached at #host, not in the tab bar) ================= -->
+<section class="view" data-view="host" aria-labelledby="host-title" hidden>
+  <div class="page-head">
+    <h1 class="sat-h1"><span class="sat-tip tip-head"><button type="button" class="sat-tip-btn" id="host-title" aria-expanded="false">Host</button><span class="sat-tip-body" role="tooltip">The DM's view of the table. It shows who has the app open, who answered this turn and any request to end the session. It shows nothing private: no inbox, no private chat. Turns are still posted from the DM's computer.</span></span></h1>
+    <div class="sat-cluster page-tools">
+      <span class="sat-small host-conn" id="host-conn" role="status" data-state="connecting">Connecting</span>
+    </div>
+  </div>
+  <div class="sub sat-stack" data-sub="room" data-label="Host">
+    <div class="boxes">
+      <section class="sat-glass-2 sat-card sat-stack box" aria-labelledby="host-table-title">
+        <div class="box-head">
+          <h2 class="sat-h3" id="host-table-title">At the table</h2>
+          <button class="sat-btn sat-btn--sm" type="button" id="host-rollcall">Check who is here</button>
+        </div>
+        <p class="sat-small" id="host-count" role="status"></p>
+        <ul class="host-players" id="host-players" aria-label="Players"></ul>
+        <p class="sat-small sat-muted" id="host-roll-status" role="status"></p>
+      </section>
+      <section class="sat-glass-2 sat-card sat-stack box" aria-labelledby="host-turn-title">
+        <div class="box-head">
+          <h2 class="sat-h3" id="host-turn-title">This turn</h2>
+          <span class="sat-small sat-muted" id="host-answered"></span>
+        </div>
+        <p class="sat-small" id="host-turn"></p>
+        <ul class="answers" id="host-answers" aria-label="Answers in reading order"></ul>
+        <p class="close-banner sat-small" id="host-close" role="status" hidden></p>
+      </section>
+      <section class="sat-glass-2 sat-card sat-stack box host-join" aria-labelledby="host-join-title">
+        <h2 class="sat-h3" id="host-join-title">Invite players</h2>
+        <div class="host-qr" id="host-qr"></div>
+        <a class="sat-small host-link" id="host-link" href="#table"></a>
+        <div class="sat-cluster">
+          <button class="sat-btn sat-btn--sm" type="button" id="host-copy">Copy link</button>
+          <button class="sat-btn sat-btn--sm" type="button" id="host-share" hidden>Share</button>
+          <span class="sat-small sat-muted" id="host-link-status" role="status"></span>
+        </div>
+        <p class="sat-small sat-muted">Each player opens the link, then their own card in Inbox with their code.</p>
+      </section>
+    </div>
+  </div>
+</section>
+
 </main>
 
 <footer class="sat-shell app-foot">
