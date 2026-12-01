@@ -7,6 +7,7 @@
 // Links: a page links to another as #codex/<id>. The link works only when that page is unlocked; otherwise its
 // text shows with no link, so a locked page's existence leaks nothing more than its name in the sentence.
 import { codexId, openCodexPage, WrongCode } from "./lib/crypto.js";
+import { send } from "./relay";
 
 export type CodexPage = { id: string; kind: "codex"; title: string; body: string; chapter?: string; by?: string };
 type Ctx = {
@@ -135,8 +136,7 @@ export function initCodex() {
       if (!known) {
         store.set(foundKey(ctx.slug), JSON.stringify([...found(ctx.slug), { ...page, by: "code" }]));
         // Tell the DM, so the page joins this player's sealed inbox on every device. The code itself is not sent.
-        const url = ctx.relayUrl();
-        if (url) void fetch(url, { method: "POST", body: JSON.stringify({ v: 1, kind: "codex", who: ctx.slug, page: id, at: Date.now() }) }).catch(() => {});
+        void send({ v: 1, kind: "codex", who: ctx.slug, page: id, at: Date.now() }).catch(() => { /* no relay or offline: the inbox catches up later */ });
       }
       input.value = "";
       msg.textContent = known ? `You already know “${page.title}”.` : `New page: “${page.title}”.`;

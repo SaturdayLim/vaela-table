@@ -126,6 +126,17 @@ A turn may open with a **scene picture** under its title: full card width, `--sa
 | What it never shows | Inboxes, private chat, codes. It opens nothing sealed. |
 | Presence | Every open app sends `here` on the relay about every 45 s while on screen, `bye` when hidden or closed, with ntfy `cache=no`: live only, never in the 12-hour replay, so `table.py` and late joiners never see it. Away after 100 s with no word. Opening the Host screen sends a roll call; every app answers within 3 s. |
 | Posting | The Host screen watches; turns, checks and replies are still posted with `tools/table.py`. |
+| Built for more | Option A now (watch), prepared for option B (a full DM console; Mike, 2026-12-01). Every relay message kind and the one `send` live in `src/relay.ts`; the screen is a list of panels (`addHostPanel` in `src/host.ts`). B adds panels; it rewrites none. |
+
+### What option B still needs
+
+| Panel | Sends | Open question |
+|---|---|---|
+| Post a turn | `post` on the relay, with the turn text and a `<!-- checks: [...] -->` line | A relay post lasts 12 hours. The lasting copy is the Pages deploy from `table.py send` (git push). B needs either a GitHub token on the host device (a security risk to weigh) or the PC still publishing the lasting copy. |
+| Call a roll | the checks line inside a post or a private reply | None: the app already reads it. |
+| Private chats | `aside` with `from: "dm"`, sealed with that player's code | The host device must hold every player's inbox code. Keep them on that device only, behind a host code. |
+| Resolve rolls | nothing (reads `action` checks) | DCs and modifiers live on the PC (`private/`), never on the public site. B shows raw dice only, or the PC keeps scoring. |
+| Close the session | the recap `post` ending in `<!-- session: closed -->` | Same as Post a turn. |
 
 ## Motion bands (from Felt)
 

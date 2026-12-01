@@ -15,6 +15,7 @@ import { initNav, onRoute, currentRoute, setAbsent, openingBook, launchId } from
 import { enhance, profileHtml, type Profile } from "./enhance";
 import { rollBox, missingRoll, flagMissing, type RollCheck, type RollState } from "./rollbox";
 import { initCodex, renderCodex, markCodexSeen, type CodexPage } from "./codex";
+import { send as relaySend, setRelayUrl, type Action, type CloseMsg, type PostMsg as LivePost } from "./relay";
 import { initHost, onLive, enterHost, drawSoon as hostDraw, hostWhoChanged, onLineOpen } from "./host";
 
 type Post = { id: string; title: string; file: string };
@@ -23,17 +24,14 @@ type InboxMeta = { slug: string; name: string; letters: number; newest: string |
 type CloseConf = { who?: "any" | "host"; needs?: "all" | "one"; finish?: boolean; recap?: boolean };
 type Relay = { server: string; topic: string; host?: string; close?: CloseConf };
 /** A player asks to end the session, agrees, or cancels (Keep playing). Only messages for the current turn count. */
-type CloseMsg = { v: 1; kind: "close"; op: "ask" | "agree" | "cancel"; turn: number; who: string; at: number };
 type CloseReq = { by: string; turn: number; agreed: string[]; waiting: string[]; ready: boolean };
 type Index = { rev: string; built: string; story: Post[]; inboxes: InboxMeta[]; relay?: Relay | null };
 /** One player's answer for one turn, carried by the relay. The newest one per player wins.
  *  checks: the die result typed for each check; forMe: checks the player asked the DM to roll. */
-type Action = { v: 1; kind: "action"; turn: number; who: string; text: string; at: number; checks?: Record<string, number>; forMe?: string[] };
 /** A roll the DM called (`table.py check`). No DC or modifier ever reaches the app. */
 type Check = RollCheck & { who: string };
 type Item = { id: string; kind: "sheet" | "letter" | "rolls" | "pack" | "asides" | "profile" | "codex"; title: string; body: string; chapter?: string; by?: string };
 /** The DM's new turn on the relay (`table.py send`). `text` is missing when the post is over 4 KB. */
-type LivePost = { kind: "post"; turn: number; id: string; title: string; text?: string };
 
 const POLL_MS = 20_000;
 const BASE_TITLE = document.title;
@@ -521,8 +519,7 @@ $("move-form").addEventListener("submit", async (e) => {
   const action: Action = { v: 1, kind: "action", turn: currentTurn(), who: who.slug, text, at: Date.now(),
     ...(Object.keys(picked).length ? { checks: picked } : {}), ...(forMe.length ? { forMe } : {}) };
   try {
-    const res = await fetch(url, { method: "POST", body: JSON.stringify(action) });
-    if (!res.ok) throw new Error(String(res.status));
+    await relaySend(action);
     actions.set(who.slug, action);
     delete status.dataset.busy;
     renderMove();
@@ -571,8 +568,7 @@ async function sendClose(op: CloseMsg["op"]) {
   status.textContent = "Sending";
   const msg: CloseMsg = { v: 1, kind: "close", op, turn: currentTurn(), who: who.slug, at: Date.now() };
   try {
-    const res = await fetch(url, { method: "POST", body: JSON.stringify(msg) });
-    if (!res.ok) throw new Error(String(res.status));
+    await relaySend(msg);
     closeMsgs = [...closeMsgs, msg];
     delete status.dataset.busy;
     renderMove();
@@ -669,8 +665,7 @@ $("chat-form").addEventListener("submit", async (e) => {
   status.textContent = "Sealing";
   try {
     const sealed = await sealNote(code, text);
-    const res = await fetch(url, { method: "POST", body: JSON.stringify({ v: 1, kind: "aside", who: who.slug, from: "player", at: Date.now(), ...sealed }) });
-    if (!res.ok) throw new Error(String(res.status));
+    await relaySend({ v: 1, kind: "aside", who: who.slug, from: "player", at: Date.now(), ...sealed });
     box.value = ""; fit(box);
     done.forEach((c) => { privateRolls.faces.delete(c.id); privateRolls.forMe.delete(c.id); });
     status.textContent = "Sent privately. The DM answers here.";
@@ -1034,9 +1029,9 @@ initTextSize();
   });
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); }); // tap outside closes
 }
+setRelayUrl(relayUrl);
 initCodex();
 initHost({
-  relayUrl,
   players: () => (index?.inboxes ?? []).map((m) => ({ slug: m.slug, name: m.name })),
   me: () => me()?.slug ?? null,
   turn: () => (index?.story[0] ? { n: currentTurn(), title: index.story[0].title } : null),

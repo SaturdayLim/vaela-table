@@ -6,16 +6,19 @@
 // hidden or closed. These messages are sent with ntfy's cache=no: live listeners get them, the 12-hour replay
 // never holds them, so table.py and a late joiner never see old presence. Opening the Host screen sends one
 // roll call; every app answers within 3 s, so the list fills at once instead of after the next 45 s tick.
+//
+// Built from panels (HostPanel): each one draws one box. Option B (a full DM console) adds panels such as
+// "Post a turn", "Call a roll" and "Private chats" with addHostPanel(), sending through relay.ts `send`, without
+// touching the panels here. See table/DESIGN.md, "Host screen", for what B still needs.
 import qrcode from "qrcode-generator";
+import { send, type HereMsg as Here } from "./relay";
 
-export type Here = { v: 1; kind: "here"; who: string | null; tab: string; at: number; bye?: boolean; phone?: boolean; ver?: string };
-type Roll = { v: 1; kind: "rollcall"; at: number };
 type Player = { slug: string; name: string };
 type Answer = { who: string; text: string; at: number };
 type CloseInfo = { by: string; agreed: string[]; waiting: string[]; ready: boolean } | null;
 
-type Ctx = {
-  relayUrl: () => string | null;
+/** What a panel can read. Everything here is already visible to every player. */
+export type HostCtx = {
   players: () => Player[];
   me: () => string | null;
   turn: () => { n: number; title: string } | null;
@@ -26,6 +29,8 @@ type Ctx = {
   version: string;
   esc: (s: string) => string;
 };
+/** One box on the Host screen. `init` runs once at start, `enter` each time the screen opens, `draw` on every change. */
+export type HostPanel = { id: string; init?: (c: HostCtx) => void; enter?: (c: HostCtx) => void; draw: (c: HostCtx) => void };
 
 const HERE_MS = 45_000;
 const ONLINE_MS = 100_000; // two missed ticks and a bit: then "away"
@@ -38,32 +43,39 @@ const tabId = (() => {
   } catch { return Math.random().toString(36).slice(2, 10); }
 })();
 
-let ctx: Ctx | null = null;
+let ctx: HostCtx | null = null;
+const panels: HostPanel[] = [];
 /** tab id -> newest presence from that tab. */
 const seen = new Map<string, Here>();
 let lastWho: string | null | undefined;
-let timer = 0;
 let rollAnswer = 0;
 
 const phone = () => matchMedia("(pointer: coarse)").matches;
 const fmt = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const isOpen = () => !document.querySelector<HTMLElement>('[data-view="host"]')?.hidden;
+const joinUrl = () => `${location.origin}${location.pathname}#table`;
 
-function post(body: object, beacon = false) {
-  const url = ctx?.relayUrl();
-  if (!url) return;
-  const to = `${url}?cache=no`;
-  const data = JSON.stringify(body);
-  if (beacon && navigator.sendBeacon) { navigator.sendBeacon(to, data); return; }
-  void fetch(to, { method: "POST", body: data, keepalive: beacon }).catch(() => { /* next tick tries again */ });
+/** Add a box to the Host screen (option B adds its DM tools this way). */
+export function addHostPanel(p: HostPanel) {
+  panels.push(p);
+  if (ctx) p.init?.(ctx);
 }
 
+// ======================= presence =======================
 function sayHere(bye = false) {
   if (!ctx) return;
   const who = ctx.me();
   lastWho = who;
-  const msg: Here = { v: 1, kind: "here", who, tab: tabId, at: Date.now(), ...(bye ? { bye: true } : {}), ...(phone() ? { phone: true } : {}), ver: ctx.version };
+  const msg: Here = { v: 1, kind: "here", who, tab: tabId, at: Date.now(), ...(bye ? { bye: true } : {}),
+    ...(phone() ? { phone: true } : {}), ...(isOpen() ? { host: true } : {}), ver: ctx.version };
   seen.set(tabId, msg); // the host sees its own tab without waiting for the echo
-  post(msg, bye);
+  void send(msg, { beacon: bye }).catch(() => { /* no relay yet, or offline: the next tick tries again */ });
+}
+
+function rollCall(note?: string) {
+  void send({ v: 1, kind: "rollcall", at: Date.now() }).catch(() => { /* offline: the 45 s ticks still fill the list */ });
+  sayHere();
+  if (note) document.getElementById("host-roll-status")!.textContent = note;
 }
 
 /** A relay message that is not stored (presence, roll call). Returns true when it was one of ours. */
@@ -89,75 +101,10 @@ export function hostWhoChanged() {
   if (ctx && ctx.me() !== lastWho && document.visibilityState === "visible") sayHere();
 }
 
-export function initHost(next: Ctx) {
-  ctx = next;
-  const tick = () => { if (document.visibilityState === "visible") sayHere(); };
-  timer = window.setInterval(tick, HERE_MS);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") sayHere(); else sayHere(true);
-  });
-  window.addEventListener("pagehide", () => sayHere(true));
-  // Redraw the "seen at" times while the Host screen is open.
-  window.setInterval(() => { if (isOpen()) draw(); }, 15_000);
-
-  document.getElementById("host-rollcall")!.addEventListener("click", () => rollCall("Asked every open app to answer."));
-  document.getElementById("host-copy")!.addEventListener("click", async () => {
-    const s = document.getElementById("host-link-status")!;
-    try { await navigator.clipboard.writeText(joinUrl()); s.textContent = "Link copied."; }
-    catch { s.textContent = "Copy blocked. Press and hold the link to copy it."; }
-  });
-  const share = document.getElementById("host-share") as HTMLButtonElement;
-  share.hidden = typeof navigator.share !== "function";
-  share.addEventListener("click", () => { void navigator.share?.({ title: "Join the table", url: joinUrl() }).catch(() => { /* closed */ }); });
-  void timer;
-}
-
-const isOpen = () => !document.querySelector<HTMLElement>('[data-view="host"]')?.hidden;
-
-function joinUrl() {
-  return `${location.origin}${location.pathname}#table`;
-}
-
-function rollCall(note?: string) {
-  post({ v: 1, kind: "rollcall", at: Date.now() } satisfies Roll);
-  sayHere();
-  if (note) document.getElementById("host-roll-status")!.textContent = note;
-}
-
 /** The live line just opened: say "here" now (on the Host screen, ask everyone too). */
 export function onLineOpen() {
   if (!ctx || document.visibilityState !== "visible") return;
   if (isOpen()) rollCall(); else sayHere();
-}
-
-/** Called when the Host screen opens. */
-export function enterHost() {
-  if (!ctx) return;
-  drawJoin();
-  rollCall();
-  draw();
-}
-
-let drawPending = 0;
-export function drawSoon() {
-  if (!isOpen()) return;
-  window.clearTimeout(drawPending);
-  drawPending = window.setTimeout(draw, 150);
-}
-
-function drawJoin() {
-  const url = joinUrl();
-  const a = document.getElementById("host-link") as HTMLAnchorElement;
-  a.href = url;
-  a.textContent = url.replace(/^https?:\/\//, "");
-  const qr = qrcode(0, "M");
-  qr.addData(url);
-  qr.make();
-  const box = document.getElementById("host-qr")!;
-  box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
-  const svg = box.querySelector("svg");
-  svg?.setAttribute("role", "img");
-  svg?.setAttribute("aria-label", "QR code for the table link");
 }
 
 /** Online tabs per player, plus watchers (open apps with nobody signed in). */
@@ -175,57 +122,139 @@ function presence() {
   return by;
 }
 
+// ======================= lifecycle =======================
+export function initHost(next: HostCtx) {
+  ctx = next;
+  panels.forEach((p) => p.init?.(next));
+  window.setInterval(() => { if (document.visibilityState === "visible") sayHere(); }, HERE_MS);
+  document.addEventListener("visibilitychange", () => sayHere(document.visibilityState !== "visible"));
+  window.addEventListener("pagehide", () => sayHere(true));
+  // Redraw the "seen at" times while the Host screen is open.
+  window.setInterval(() => { if (isOpen()) draw(); }, 15_000);
+}
+
+/** Called when the Host screen opens. */
+export function enterHost() {
+  if (!ctx) return;
+  panels.forEach((p) => p.enter?.(ctx!));
+  rollCall();
+  draw();
+}
+
+let drawPending = 0;
+export function drawSoon() {
+  if (!isOpen()) return;
+  window.clearTimeout(drawPending);
+  drawPending = window.setTimeout(draw, 150);
+}
+
+/** Redraw every panel. */
 export function draw() {
   if (!ctx || !isOpen()) return;
-  const esc = ctx.esc;
-  const live = ctx.live();
-  const conn = document.getElementById("host-conn")!;
-  conn.dataset.state = live;
-  conn.textContent = live === "open" ? "Live connection open" : live === "connecting" ? "Connecting" : live === "none" ? "No live connection set up" : "Connection lost. Trying again in 30 s.";
-
-  const turn = ctx.turn();
-  document.getElementById("host-turn")!.textContent = turn ? turn.title : "No turn posted yet";
-  const players = ctx.players();
-  const answers = ctx.answers();
-  const answered = new Map(answers.map((a) => [a.who, a]));
-  const close = ctx.close();
-  const by = presence();
-
-  // ---- At the table: one row per player ----
-  const list = document.getElementById("host-players")!;
-  list.innerHTML = "";
-  let onlineCount = 0;
-  for (const p of players) {
-    const e = by.get(p.slug);
-    const n = e?.online.length ?? 0;
-    if (n) onlineCount++;
-    const where = n ? `Here now${n > 1 ? ` on ${n} screens` : ""}${e!.online.some((h) => h.phone) ? " (phone)" : ""}`
-      : e?.last ? `Away since ${fmt(e.last)}` : "Not seen since this screen opened";
-    const a = answered.get(p.slug);
-    const turnState = ctx.closed() ? "" : close
-      ? (p.slug === close.by ? "Asked to end" : close.agreed.includes(p.slug) ? "Agreed to end" : "Deciding")
-      : a ? `Answered ${fmt(a.at)}` : turn ? "Not answered" : "";
-    const li = document.createElement("li");
-    li.className = "host-row";
-    li.innerHTML = `<span class="light" data-on="${n > 0}"><span class="light-dot" aria-hidden="true"></span><strong>${esc(p.name)}</strong></span>`
-      + `<span class="sat-small sat-muted">${esc(where)}</span>`
-      + (turnState ? `<span class="sat-badge${a && !close ? " badge-ok" : ""}">${esc(turnState)}</span>` : "");
-    list.appendChild(li);
-  }
-  if (!players.length) list.innerHTML = `<li class="sat-muted">No players yet. Each player needs an inbox before they can answer.</li>`;
-  const watchers = by.get(null)?.online.length ?? 0;
-  document.getElementById("host-count")!.textContent = `${onlineCount} of ${players.length} players here`
-    + (watchers ? `, ${watchers} screen${watchers > 1 ? "s" : ""} watching without signing in` : "");
-
-  // ---- This turn: answers in reading order, and the end-session request ----
-  const ans = document.getElementById("host-answers")!;
-  ans.innerHTML = answers.length
-    ? answers.map((a) => `<li><strong>${esc(players.find((p) => p.slug === a.who)?.name.split(" ")[0] ?? a.who)}:</strong> ${esc(a.text || "(sent a roll)")}</li>`).join("")
-    : `<li class="sat-muted">${turn ? "No answers yet." : "Answers show here once a turn is posted."}</li>`;
-  document.getElementById("host-answered")!.textContent = turn ? `${answers.length} of ${players.length} answered` : "";
-  const banner = document.getElementById("host-close")!;
-  banner.hidden = !close && !ctx.closed();
-  banner.textContent = ctx.closed() ? "Session closed. Answers reopen when the next session's first turn is posted."
-    : close ? (close.ready ? "Everyone agreed to end the session. Post the recap next."
-      : `End of session asked. Waiting for ${close.waiting.length} more to agree.`) : "";
+  for (const p of panels) p.draw(ctx);
 }
+
+// ======================= panels (option A: watch only) =======================
+
+/** Header: is the live line up? */
+addHostPanel({
+  id: "connection",
+  draw(c) {
+    const live = c.live();
+    const conn = document.getElementById("host-conn")!;
+    conn.dataset.state = live;
+    conn.textContent = live === "open" ? "Live connection open" : live === "connecting" ? "Connecting"
+      : live === "none" ? "No live connection set up" : "Connection lost. Trying again in 30 s.";
+  },
+});
+
+/** At the table: one row per player, here or away, answered or not. */
+addHostPanel({
+  id: "table",
+  init() { document.getElementById("host-rollcall")!.addEventListener("click", () => rollCall("Asked every open app to answer.")); },
+  draw(c) {
+    const esc = c.esc;
+    const turn = c.turn();
+    const players = c.players();
+    const answered = new Map(c.answers().map((a) => [a.who, a]));
+    const close = c.close();
+    const by = presence();
+    const list = document.getElementById("host-players")!;
+    list.innerHTML = "";
+    let onlineCount = 0;
+    for (const p of players) {
+      const e = by.get(p.slug);
+      const n = e?.online.length ?? 0;
+      if (n) onlineCount++;
+      const where = n ? `Here now${n > 1 ? ` on ${n} screens` : ""}${e!.online.some((h) => h.phone) ? " (phone)" : ""}`
+        : e?.last ? `Away since ${fmt(e.last)}` : "Not seen since this screen opened";
+      const a = answered.get(p.slug);
+      const turnState = c.closed() ? "" : close
+        ? (p.slug === close.by ? "Asked to end" : close.agreed.includes(p.slug) ? "Agreed to end" : "Deciding")
+        : a ? `Answered ${fmt(a.at)}` : turn ? "Not answered" : "";
+      const li = document.createElement("li");
+      li.className = "host-row";
+      li.innerHTML = `<span class="light" data-on="${n > 0}"><span class="light-dot" aria-hidden="true"></span><strong>${esc(p.name)}</strong></span>`
+        + `<span class="sat-small sat-muted">${esc(where)}</span>`
+        + (turnState ? `<span class="sat-badge${a && !close ? " badge-ok" : ""}">${esc(turnState)}</span>` : "");
+      list.appendChild(li);
+    }
+    if (!players.length) list.innerHTML = `<li class="sat-muted">No players yet. Each player needs an inbox before they can answer.</li>`;
+    const watchers = by.get(null)?.online.length ?? 0;
+    document.getElementById("host-count")!.textContent = `${onlineCount} of ${players.length} players here`
+      + (watchers ? `, ${watchers} screen${watchers > 1 ? "s" : ""} watching without signing in` : "");
+  },
+});
+
+/** This turn: answers in reading order, and the end-session request. */
+addHostPanel({
+  id: "turn",
+  draw(c) {
+    const esc = c.esc;
+    const turn = c.turn();
+    const players = c.players();
+    const answers = c.answers();
+    const close = c.close();
+    document.getElementById("host-turn")!.textContent = turn ? turn.title : "No turn posted yet";
+    const ans = document.getElementById("host-answers")!;
+    ans.innerHTML = answers.length
+      ? answers.map((a) => `<li><strong>${esc(players.find((p) => p.slug === a.who)?.name.split(" ")[0] ?? a.who)}:</strong> ${esc(a.text || "(sent a roll)")}</li>`).join("")
+      : `<li class="sat-muted">${turn ? "No answers yet." : "Answers show here once a turn is posted."}</li>`;
+    document.getElementById("host-answered")!.textContent = turn ? `${answers.length} of ${players.length} answered` : "";
+    const banner = document.getElementById("host-close")!;
+    banner.hidden = !close && !c.closed();
+    banner.textContent = c.closed() ? "Session closed. Answers reopen when the next session's first turn is posted."
+      : close ? (close.ready ? "Everyone agreed to end the session. Post the recap next."
+        : `End of session asked. Waiting for ${close.waiting.length} more to agree.`) : "";
+  },
+});
+
+/** Invite players: QR code, Copy link, Share. */
+addHostPanel({
+  id: "join",
+  init() {
+    document.getElementById("host-copy")!.addEventListener("click", async () => {
+      const s = document.getElementById("host-link-status")!;
+      try { await navigator.clipboard.writeText(joinUrl()); s.textContent = "Link copied."; }
+      catch { s.textContent = "Copy blocked. Press and hold the link to copy it."; }
+    });
+    const share = document.getElementById("host-share") as HTMLButtonElement;
+    share.hidden = typeof navigator.share !== "function";
+    share.addEventListener("click", () => { void navigator.share?.({ title: "Join the table", url: joinUrl() }).catch(() => { /* closed */ }); });
+  },
+  enter() {
+    const url = joinUrl();
+    const a = document.getElementById("host-link") as HTMLAnchorElement;
+    a.href = url;
+    a.textContent = url.replace(/^https?:\/\//, "");
+    const qr = qrcode(0, "M");
+    qr.addData(url);
+    qr.make();
+    const box = document.getElementById("host-qr")!;
+    box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    const svg = box.querySelector("svg");
+    svg?.setAttribute("role", "img");
+    svg?.setAttribute("aria-label", "QR code for the table link");
+  },
+  draw() { /* the link does not change while the screen is open */ },
+});
