@@ -6,6 +6,7 @@ Install it on a phone: open the link, then **Share** and **Add to Home Screen** 
 
 ## Every turn, newest first
 
+- [Turn 3: The Runner](story/0003-the-runner.md)
 - [Turn 2: A Companion Volunteers](story/0002-a-companion-volunteers.md)
 - [Turn 1: The Lamp and Pick](story/0001-the-lamp-and-pick.md)
 
